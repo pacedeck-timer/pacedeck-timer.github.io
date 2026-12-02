@@ -8,6 +8,8 @@
 
 <img src="pacedeck-timer-qr.png" alt="https://pacedeck-timer.github.io/ のQRコード" width="200">
 
+これまでの変更は [CHANGELOG.md](CHANGELOG.md) にまとめています。
+
 ## 作り
 
 元になるファイルは `pacedeck.html` の1つだけで、そこから各版を作ります。
