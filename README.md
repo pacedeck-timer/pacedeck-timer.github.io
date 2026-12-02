@@ -1,6 +1,16 @@
 # PaceDeck Timer
 
-プレゼン・授業用の区間タイマー。元になるファイルは `pacedeck.html` の1つだけで、そこから各版を作ります。
+プレゼン・授業用の区間タイマー。
+
+## 使う
+
+**https://pacedeck-timer.github.io/** を iPhone の Safari で開き、共有ボタンから「ホーム画面に追加」すると、アプリとして使えます。PC ではブラウザでそのまま使えます。
+
+<img src="pacedeck-timer-qr.png" alt="https://pacedeck-timer.github.io/ のQRコード" width="200">
+
+## 作り
+
+元になるファイルは `pacedeck.html` の1つだけで、そこから各版を作ります。
 
 | 版 | 場所 | 使い方 |
 | --- | --- | --- |
@@ -14,7 +24,7 @@
 node build.mjs
 ```
 
-`docs/` と `pacedeck-desktop/src/index.html` が作り直されます。`docs/` と `pacedeck-desktop/src/index.html` は直接編集しないでください。アイコンを変えたときは、先に `web-src/make-icons.ps1` を実行します。
+`docs/` と `pacedeck-desktop/src/index.html` が作り直されます。`docs/` と `pacedeck-desktop/src/index.html` は直接編集しないでください。アイコンを変えたときは、先に `web-src/make-icons.ps1` を実行します。QRコードは `python web-src/make-qr.py` で作り直せます。
 
 ## 途中で閉じても続きから
 

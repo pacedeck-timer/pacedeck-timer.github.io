@@ -1,5 +1,5 @@
 // Offline support for the home-screen app.
-// build.mjs replaces d7e0c05c74 with a hash of the app, so every change ships as a new cache.
+// build.mjs replaces c2994e3a19 with a hash of the app, so every change ships as a new cache.
 const CACHE = "pacedeck-__VERSION__";
 const SHELL = [
   "./",

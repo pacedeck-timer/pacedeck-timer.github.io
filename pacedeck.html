@@ -163,6 +163,9 @@ details.io[open] summary { margin-bottom: 8px; }
 .controls .btn { padding: 12px 18px; font-size: 1rem; }
 .controls .btn.primary { min-width: 9em; justify-content: center; font-size: 1.1rem; }
 .keys { text-align: center; font-size: .75rem; color: var(--muted); margin: 0; }
+/* Phones and tablets (no mouse or trackpad at all): the shortcut list is noise there.
+   Touchscreen laptops still have a trackpad, so they keep it. */
+@media not (any-pointer: fine) { .keys { display: none; } }
 kbd { font-family: var(--font-num); font-size: .72rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface); }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: .85rem; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .toast.show { opacity: 1; }
@@ -786,6 +789,8 @@ $("#btnNext").addEventListener("click", () => { goTo(run.idx + 1); renderSegHigh
 $("#btnReset").addEventListener("click", doReset);
 const toggleDisp = () => { settings.display = settings.display === "remaining" ? "elapsed" : "remaining"; save(); render(); };
 const togglePresent = () => { settings.present = !settings.present; save(); applyPresent(); };
+// iPhone Safari has no fullscreen API (and a home-screen app already fills the screen), so hide the button there.
+$("#fsToggle").hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 function applyPresent() { $("#app").classList.toggle("present", settings.present); $("#presentToggle").textContent = settings.present ? "編集に戻る" : "発表モード"; }
 async function toggleFs() {
   try { if (document.fullscreenElement) await document.exitFullscreen(); else await stage.requestFullscreen(); }
