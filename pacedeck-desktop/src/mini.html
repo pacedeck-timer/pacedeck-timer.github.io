@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>PaceDeck Timer ミニ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@700&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+/* Layout: スライドの隅に置く小窓。上に区間名、中央に時計、下に余裕/押し。窓全体をドラッグで移動 */
+:root {
+  --bg: #ffffff; --ink: #15202c; --muted: #5a6878; --line: #d3dae2;
+  --warn: #b97c00; --over: #cc2c27; --ok: #17845a; --accent: #2456c9;
+  --font-ui: "Zen Kaku Gothic New", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --font-num: "Azeret Mono", "Consolas", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #131a23; --ink: #e6ecf2; --muted: #8899ab; --line: #243040; --warn: #f0b429; --over: #ff5d55; --ok: #3cc98b; --accent: #6d98ff; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #131a23; --ink: #e6ecf2; --muted: #8899ab; --line: #243040; --warn: #f0b429; --over: #ff5d55; --ok: #3cc98b; --accent: #6d98ff; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+body {
+  --state: var(--ink);
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui);
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 6px 10px 7px;
+  border: 1px solid var(--line); transition: background-color .4s;
+}
+body.warn { --state: var(--warn); background: color-mix(in srgb, var(--warn) 16%, var(--bg)); }
+body.over { --state: var(--over); background: color-mix(in srgb, var(--over) 18%, var(--bg)); }
+.top, .bottom { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
+.seg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.pos { font-family: var(--font-num); color: var(--muted); font-size: 11px; }
+.mid { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 0; }
+.clock {
+  font-family: var(--font-num); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.03em;
+  font-size: min(23vw, 54vh); line-height: 1; color: var(--state); white-space: nowrap;
+}
+body.paused .clock { opacity: .55; }
+.bottom { color: var(--muted); justify-content: space-between; }
+.slack.pos { color: var(--ok); font-weight: 700; }
+.slack.neg { color: var(--over); font-weight: 700; }
+.nx { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button {
+  font: inherit; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 6px;
+  width: 24px; height: 22px; padding: 0; display: inline-grid; place-items: center; cursor: pointer; font-size: 12px; flex: none;
+}
+button:hover { border-color: var(--line); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.play { width: auto; padding: 0 9px; height: 26px; border-color: var(--line); font-size: 13px; }
+.tools { display: flex; gap: 2px; opacity: .35; transition: opacity .2s; }
+body:hover .tools { opacity: 1; }
+@media (max-height: 110px) { .bottom { display: none; } body { grid-template-rows: auto minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body data-tauri-drag-region>
+  <div class="top" data-tauri-drag-region>
+    <span class="pos" id="pos" data-tauri-drag-region></span>
+    <span class="seg" id="seg" data-tauri-drag-region>本体の画面と接続中…</span>
+    <span class="tools">
+      <button type="button" id="prev" title="前の区間 (Ctrl+Alt+←)" aria-label="前の区間">◀</button>
+      <button type="button" id="next" title="次の区間 (Ctrl+Alt+→)" aria-label="次の区間">▶</button>
+      <button type="button" id="main" title="本体を開く" aria-label="本体を開く">⤢</button>
+      <button type="button" id="close" title="ミニ表示を閉じる (Ctrl+Alt+M)" aria-label="閉じる">✕</button>
+    </span>
+  </div>
+  <div class="mid" data-tauri-drag-region>
+    <span class="clock" id="clock" data-tauri-drag-region>0:00</span>
+    <button type="button" class="play" id="play" title="開始/一時停止 (Ctrl+Alt+S)">▶</button>
+  </div>
+  <div class="bottom" data-tauri-drag-region>
+    <span class="slack" id="slack" data-tauri-drag-region></span>
+    <span class="nx" id="nx" data-tauri-drag-region></span>
+  </div>
+<script>
+(() => {
+  const T = window.__TAURI__;
+  const $ = s => document.querySelector(s);
+  const send = cmd => T && T.event.emit("pd-cmd", cmd);
+
+  function applyTheme() {
+    let theme = "system";
+    try { theme = (JSON.parse(localStorage.getItem("pd.settings") || "{}").theme) || "system"; } catch {}
+    if (theme === "system") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", theme);
+  }
+  applyTheme();
+  window.addEventListener("storage", e => { if (e.key === "pd.settings") applyTheme(); });
+
+  function show(s) {
+    $("#pos").textContent = s.pos;
+    $("#seg").textContent = s.segName;
+    $("#clock").textContent = s.clock;
+    $("#play").textContent = s.running ? "❚❚" : "▶";
+    $("#slack").textContent = s.slack;
+    $("#slack").className = "slack" + (s.slackSign > 0 ? " pos" : s.slackSign < 0 ? " neg" : "");
+    $("#nx").textContent = s.next;
+    document.body.className = [s.state, s.running ? "" : "paused"].filter(Boolean).join(" ");
+  }
+
+  $("#play").addEventListener("click", () => send("toggle"));
+  $("#prev").addEventListener("click", () => send("prev"));
+  $("#next").addEventListener("click", () => send("next"));
+  $("#main").addEventListener("click", () => send("main"));
+  $("#close").addEventListener("click", () => send("mini"));
+
+  if (T) {
+    T.event.listen("pd-state", e => show(e.payload));
+    send("sync");
+  } else {
+    show({ pos: "2/5", segName: "背景と先行研究", clock: "1:42", running: true, slack: "余裕 +0:35", slackSign: 1, next: "次: 手法", state: "" });
+  }
+})();
+</script>
+</body>
+</html>

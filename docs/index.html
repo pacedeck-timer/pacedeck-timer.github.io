@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PaceDeck">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#e9edf1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1016" media="(prefers-color-scheme: dark)">
+<meta charset="utf-8">
+<title>PaceDeck Timer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+/* Layout: 左に区間エディタ、右に教卓から読める大きな時計。発表モードではエディタを隠して時計だけにする */
+:root {
+  --bg: #e9edf1;
+  --surface: #ffffff;
+  --sunken: #f3f5f8;
+  --ink: #15202c;
+  --muted: #5a6878;
+  --line: #d3dae2;
+  --accent: #2456c9;
+  --accent-ink: #ffffff;
+  --warn: #b97c00;
+  --over: #cc2c27;
+  --ok: #17845a;
+  --font-ui: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --font-num: "Azeret Mono", "Consolas", "SF Mono", ui-monospace, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1016; --surface: #131a23; --sunken: #0f151d; --ink: #e6ecf2; --muted: #8899ab;
+    --line: #243040; --accent: #6d98ff; --accent-ink: #0b1016; --warn: #f0b429; --over: #ff5d55; --ok: #3cc98b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1016; --surface: #131a23; --sunken: #0f151d; --ink: #e6ecf2; --muted: #8899ab;
+  --line: #243040; --accent: #6d98ff; --accent-ink: #0b1016; --warn: #f0b429; --over: #ff5d55; --ok: #3cc98b;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px;
+  box-sizing: border-box;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 16px; min-height: 100%; max-width: 1500px; margin: 0 auto; }
+.app.present { grid-template-columns: minmax(0, 1fr); }
+.app.present .editor { display: none; }
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .stage { order: -1; }
+}
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+
+/* ---------- editor ---------- */
+.editor { padding: 18px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.brand { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.brand h1 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: .02em; }
+.brand h1 span { font-family: var(--font-num); font-size: .8rem; color: var(--muted); font-weight: 500; margin-left: 6px; }
+.group { display: flex; flex-direction: column; gap: 8px; }
+.label { font-size: .72rem; font-weight: 700; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > .grow { flex: 1 1 140px; min-width: 0; }
+input[type=text], input[type=number], select, textarea {
+  background: var(--sunken); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; min-width: 0;
+}
+textarea { width: 100%; min-height: 120px; font-family: var(--font-num); font-size: .78rem; resize: vertical; }
+.btn {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 7px; padding: 7px 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; line-height: 1.2;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.btn.danger { color: var(--over); }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.small { padding: 4px 8px; font-size: .82rem; }
+.seg-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg-toggle label { padding: 6px 12px; cursor: pointer; font-size: .88rem; }
+.seg-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-toggle label:has(input:checked) { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.seg-toggle label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.check { gap: 8px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.hint { font-size: .8rem; color: var(--muted); margin: 0; }
+
+.segs { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: seg; }
+.seg-row {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) 52px 10px 52px auto; gap: 6px; align-items: center;
+  padding: 6px; border-radius: 8px; background: var(--sunken); border: 1px solid transparent;
+}
+.seg-row.is-current { border-color: var(--accent); }
+.seg-row .num { font-family: var(--font-num); font-size: .78rem; color: var(--muted); text-align: center; }
+.seg-row input[type=number] { width: 100%; text-align: right; font-family: var(--font-num); padding: 6px 4px; }
+.seg-row input[type=text] { width: 100%; padding: 6px 8px; }
+.seg-row .colon { color: var(--muted); text-align: center; font-family: var(--font-num); }
+.seg-row .tools { display: flex; gap: 0; }
+.seg-row .tools .btn { padding: 4px 5px; font-size: .8rem; }
+.total { display: flex; justify-content: space-between; font-size: .88rem; color: var(--muted); }
+.total b { font-family: var(--font-num); color: var(--ink); }
+details.io summary { cursor: pointer; font-size: .88rem; color: var(--muted); }
+details.io[open] summary { margin-bottom: 8px; }
+.confirm { font-size: .85rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--over); }
+
+/* ---------- stage ---------- */
+.stage {
+  --state: var(--ink);
+  padding: clamp(16px, 3vw, 36px); display: flex; flex-direction: column; gap: clamp(14px, 2.2vw, 26px); min-width: 0;
+  transition: background-color .4s ease;
+}
+.stage.s-warn { --state: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
+.stage.s-over { --state: var(--over); background: color-mix(in srgb, var(--over) 14%, var(--surface)); }
+.stage.s-done { --state: var(--ok); }
+.stage:fullscreen { border-radius: 0; border: 0; justify-content: center; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.title { display: flex; flex-direction: column; min-width: 0; }
+.title strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.chip { font-size: .72rem; font-weight: 700; letter-spacing: .06em; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); align-self: flex-start; }
+.top-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.sound-note { font-size: .85rem; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.now { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.now .segname { font-size: clamp(1.1rem, 2.6vw, 2.2rem); font-weight: 700; text-wrap: balance; overflow-wrap: anywhere; }
+.now .segname small { font-family: var(--font-num); font-size: .55em; color: var(--muted); font-weight: 500; margin-right: .6em; vertical-align: .15em; }
+.clock {
+  font-family: var(--font-num); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.03em;
+  font-size: clamp(4.2rem, 15vw, 13rem); line-height: 1; color: var(--state); transition: color .3s;
+}
+.app.present .clock { font-size: clamp(5rem, 22vw, 26rem); }
+.stage:fullscreen .clock { font-size: clamp(5rem, 24vw, 32rem); }
+.clock-mode { font-size: .8rem; color: var(--muted); letter-spacing: .08em; }
+.sub { color: var(--muted); font-size: clamp(.9rem, 1.4vw, 1.15rem); }
+.sub b { color: var(--ink); font-family: var(--font-num); font-weight: 500; }
+
+.bar { height: 8px; background: var(--sunken); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+.bar i { display: block; height: 100%; width: 0; background: var(--state); border-radius: inherit; }
+
+.timeline { display: flex; gap: 3px; width: 100%; }
+.tl {
+  flex: var(--w) 1 0; min-width: 6px; height: 34px; border-radius: 5px; border: 1px solid var(--line); background: var(--sunken);
+  position: relative; overflow: hidden; cursor: pointer; padding: 0;
+}
+.tl i { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.tl.over i { background: color-mix(in srgb, var(--over) 35%, transparent); }
+.tl.skipped { background: repeating-linear-gradient(135deg, var(--sunken) 0 5px, var(--line) 5px 7px); }
+.tl.cur { border: 2px solid var(--state); }
+.tl span { position: relative; font-size: .7rem; display: block; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); line-height: 30px; text-align: left; }
+.tl.cur span { color: var(--ink); font-weight: 700; }
+
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stat { background: var(--sunken); border-radius: 8px; padding: 10px 12px; border: 1px solid var(--line); min-width: 0; }
+.stat .k { font-size: .72rem; color: var(--muted); letter-spacing: .06em; font-weight: 700; }
+.stat .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: clamp(1.15rem, 2.4vw, 1.9rem); font-weight: 700; line-height: 1.2; }
+.stat .v.pos { color: var(--ok); }
+.stat .v.neg { color: var(--over); }
+.stat .d { font-size: .75rem; color: var(--muted); }
+
+.controls { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.controls .btn { padding: 12px 18px; font-size: 1rem; }
+.controls .btn.primary { min-width: 9em; justify-content: center; font-size: 1.1rem; }
+.keys { text-align: center; font-size: .75rem; color: var(--muted); margin: 0; }
+kbd { font-family: var(--font-num); font-size: .72rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface); }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: .85rem; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+
+@media (max-width: 520px) {
+  .stats { grid-template-columns: minmax(0, 1fr); }
+  .controls .btn { padding: 10px 12px; }
+  .seg-row { grid-template-columns: minmax(0, 1fr) 46px 10px 46px; }
+  .seg-row .num { display: none; }
+  .seg-row .tools { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="app" id="app">
+  <aside class="panel editor" aria-label="タイマーの設定">
+    <div class="brand">
+      <h1>PaceDeck Timer<span>v0.1</span></h1>
+      <select id="theme" aria-label="テーマ">
+        <option value="system">テーマ: 自動</option>
+        <option value="light">ライト</option>
+        <option value="dark">ダーク</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <div class="label">タイマー</div>
+      <div class="row">
+        <select id="progSel" class="grow" aria-label="タイマーを選ぶ"></select>
+        <button class="btn small" id="progNew" type="button">新規</button>
+        <button class="btn small" id="progDup" type="button">複製</button>
+        <button class="btn small danger" id="progDel" type="button">削除</button>
+      </div>
+      <div class="confirm" id="delConfirm" hidden>
+        このタイマーを削除しますか？
+        <button class="btn small danger" id="delYes" type="button">削除する</button>
+        <button class="btn small" id="delNo" type="button">やめる</button>
+      </div>
+      <input type="text" id="progName" aria-label="タイマー名" placeholder="タイマー名">
+    </div>
+
+    <div class="group">
+      <div class="label">進め方</div>
+      <div class="seg-toggle" role="radiogroup" aria-label="進め方">
+        <label><input type="radio" name="mode" id="modeAuto" value="auto">自動で次へ</label>
+        <label><input type="radio" name="mode" id="modeManual" value="manual">手動で次へ</label>
+      </div>
+      <p class="hint" id="modeHint"></p>
+    </div>
+
+    <div class="group">
+      <div class="label">区間</div>
+      <ol class="segs" id="segs"></ol>
+      <div class="row">
+        <button class="btn small" id="segAdd" type="button">＋ 区間を追加</button>
+      </div>
+      <div class="total"><span>合計</span><b id="totalPlan">0:00</b></div>
+    </div>
+
+    <div class="group">
+      <div class="label">ベル</div>
+      <div class="row">
+        <span class="grow">予鈴（区間終了の前）</span>
+        <select id="warnSec" aria-label="予鈴のタイミング">
+          <option value="0">鳴らさない</option>
+          <option value="30">30秒前</option>
+          <option value="60">1分前</option>
+          <option value="120">2分前</option>
+          <option value="180">3分前</option>
+          <option value="300">5分前</option>
+        </select>
+      </div>
+      <p class="hint">予鈴で1回、区間の終わりで2回、全体の終わりで3回鳴ります。</p>
+      <div class="seg-toggle" role="radiogroup" aria-label="音の種類">
+        <label><input type="radio" name="sound" id="sndChime" value="chime">チャイム</label>
+        <label><input type="radio" name="sound" id="sndCustom" value="custom">自分の音</label>
+        <label><input type="radio" name="sound" id="sndOff" value="off">なし</label>
+      </div>
+      <div class="row" id="customRow">
+        <input type="file" id="soundFile" accept="audio/*" class="grow" aria-label="音声ファイルを選ぶ">
+      </div>
+      <p class="hint" id="customName"></p>
+      <div class="row">
+        <span>音量</span>
+        <input type="range" id="volume" min="0" max="1" step="0.05" class="grow" aria-label="音量">
+        <button class="btn small" id="soundTest" type="button">試し鳴らし</button>
+      </div>
+      <div class="group" id="silentRow" hidden>
+        <label class="row check" for="ignoreSilent"><input type="checkbox" id="ignoreSilent">マナーモードでも鳴らす</label>
+        <p class="hint">オフのときは、iPhone の消音スイッチを入れるとベルが鳴りません。発表などで確実に鳴らしたい日だけオンにしてください。</p>
+      </div>
+    </div>
+
+    <details class="io">
+      <summary>書き出し・読み込み（他のPCへ移す）</summary>
+      <div class="group">
+        <textarea id="ioText" aria-label="タイマーのデータ" spellcheck="false"></textarea>
+        <div class="row">
+          <button class="btn small" id="ioExport" type="button">このタイマーを書き出す</button>
+          <button class="btn small" id="ioExportAll" type="button">全部を書き出す</button>
+          <button class="btn small primary" id="ioImport" type="button">貼り付けた内容を読み込む</button>
+        </div>
+        <p class="hint">書き出すとテキストがコピーされます。もう一方のPCで貼り付けて読み込んでください。</p>
+      </div>
+    </details>
+  </aside>
+
+  <main class="panel stage" id="stage">
+    <div class="topbar">
+      <div class="title">
+        <strong id="stTitle"></strong>
+        <span class="chip" id="stMode"></span>
+      </div>
+      <div class="top-actions">
+        <button class="btn small" id="miniToggle" type="button" title="Ctrl+Alt+M" hidden>ミニ表示</button>
+        <button class="btn small" id="dispToggle" type="button" title="T">残り / 経過</button>
+        <button class="btn small" id="presentToggle" type="button" title="P">発表モード</button>
+        <button class="btn small" id="fsToggle" type="button" title="F">全画面</button>
+      </div>
+    </div>
+
+    <div class="sound-note" id="soundNote" role="status" hidden>続きから再開しました。画面をどこかタップすると、ベルが鳴るようになります。</div>
+
+    <div class="now">
+      <div class="segname" id="segName"></div>
+      <div class="clock" id="clock" aria-live="off">0:00</div>
+      <div class="clock-mode" id="clockMode"></div>
+    </div>
+
+    <div class="bar" aria-hidden="true"><i id="segBar"></i></div>
+    <div class="sub" id="subLine"></div>
+
+    <div class="timeline" id="timeline" aria-label="区間の一覧（クリックで移動）"></div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">全体の経過</div><div class="v" id="stElapsed">0:00</div><div class="d" id="stPlanned"></div></div>
+      <div class="stat"><div class="k">予定の残り</div><div class="v" id="stRemain">0:00</div><div class="d" id="stEnd"></div></div>
+      <div class="stat"><div class="k" id="slackK">余裕</div><div class="v" id="stSlack">±0:00</div><div class="d" id="slackD">予定どおり</div></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="btnPrev" type="button">◀ 前へ</button>
+      <button class="btn primary" id="btnStart" type="button">▶ 開始</button>
+      <button class="btn" id="btnNext" type="button">次へ ▶</button>
+      <button class="btn" id="btnReset" type="button">リセット</button>
+    </div>
+    <p class="keys"><kbd>Space</kbd> 開始/停止　<kbd>←</kbd><kbd>→</kbd> 区間移動　<kbd>T</kbd> 残り/経過　<kbd>P</kbd> 発表モード　<kbd>F</kbd> 全画面　<kbd>R</kbd> リセット</p>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const T = window.__TAURI__; // present only in the desktop app
+const uid = () => Math.random().toString(36).slice(2, 10);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+};
+
+const SAMPLE = [
+  { name: "研究発表 15分（例）", mode: "manual", warnSec: 60, segments: [
+    ["導入・目的", 120], ["背景と先行研究", 180], ["手法", 240], ["結果", 240], ["まとめ", 120] ] },
+  { name: "90分授業（例）", mode: "manual", warnSec: 180, segments: [
+    ["出席・前回の復習", 300], ["講義 前半", 1800], ["演習", 1500], ["講義 後半", 1200], ["振り返り・小テスト", 600] ] },
+  { name: "学会発表 12分＋質疑3分（例）", mode: "auto", warnSec: 120, segments: [
+    ["発表", 720], ["質疑応答", 180] ] },
+].map(p => ({ id: uid(), name: p.name, mode: p.mode, warnSec: p.warnSec,
+  segments: p.segments.map(([name, sec]) => ({ id: uid(), name, sec })) }));
+
+let programs = store.get("pd.programs", null);
+if (!Array.isArray(programs) || !programs.length) programs = SAMPLE;
+const settings = Object.assign({ display: "remaining", theme: "system", sound: "chime", volume: 0.7, ignoreSilent: false, currentId: null, present: false },
+  store.get("pd.settings", {}));
+let customSound = store.get("pd.customSound", null); // {name, data}
+
+const save = () => { store.set("pd.programs", programs); store.set("pd.settings", settings); };
+const cur = () => programs.find(p => p.id === settings.currentId) || programs[0];
+if (!programs.some(p => p.id === settings.currentId)) settings.currentId = programs[0].id;
+save(); // fixes the sample timers' ids on first launch, so a saved run can be matched after a reload
+
+/* ---------- time formatting ---------- */
+function fmt(ms, mode = "floor") {
+  const neg = ms < 0; let s = Math.abs(ms) / 1000;
+  s = mode === "ceil" ? Math.ceil(s - 1e-6) : Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  const body = h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
+  return (neg ? "-" : "") + body;
+}
+const clockOf = d => d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+
+/* ---------- run state ---------- */
+// Times are wall-clock (Date.now) and the run is saved on every change, so a page that the OS
+// discarded in the background (iPhone home-screen apps do this) resumes exactly where it was.
+let run;
+function resetRun() {
+  const p = cur();
+  run = { programId: p.id, spent: p.segments.map(() => 0), skipped: p.segments.map(() => false), idx: 0, running: false, tickStart: 0, fired: new Set(), visited: new Set([0]) };
+  saveRun();
+}
+function saveRun() { if (run) store.set("pd.run", { ...run, fired: [...run.fired], visited: [...run.visited] }); }
+function restoreRun() {
+  const s = store.get("pd.run", null), p = cur();
+  if (!s || s.programId !== p.id || !Array.isArray(s.spent) || s.spent.length !== p.segments.length || !p.segments.length) return false;
+  run = { programId: p.id, spent: s.spent.map(v => +v || 0), skipped: (s.skipped || []).map(Boolean),
+    idx: Math.max(0, Math.min(s.idx | 0, p.segments.length - 1)), running: !!s.running, tickStart: +s.tickStart || Date.now(),
+    fired: new Set(s.fired || []), visited: new Set(s.visited || [0]) };
+  syncRunShape();
+  return true;
+}
+function syncRunShape() {
+  const n = cur().segments.length;
+  while (run.spent.length < n) { run.spent.push(0); run.skipped.push(false); }
+  run.spent.length = n; run.skipped.length = n;
+  run.idx = Math.max(0, Math.min(run.idx, n - 1));
+  saveRun();
+}
+const now = () => Date.now();
+function segElapsed(i) { let v = run.spent[i] || 0; if (i === run.idx && run.running) v += now() - run.tickStart; return v; }
+function commit() { if (run.running) { const n = now(); run.spent[run.idx] += n - run.tickStart; run.tickStart = n; } }
+function goTo(i) {
+  const p = cur(); if (i < 0 || i >= p.segments.length || i === run.idx) return;
+  commit();
+  if (i > run.idx) for (let k = run.idx + 1; k < i; k++) if (!run.visited.has(k)) run.skipped[k] = true;
+  run.idx = i; run.visited.add(i); run.skipped[i] = false;
+  saveRun(); render();
+}
+function stats() {
+  const p = cur(); let planned = 0, elapsed = 0, projected = 0;
+  p.segments.forEach((s, i) => {
+    const e = segElapsed(i), d = s.sec * 1000; planned += d; elapsed += e;
+    projected += (i < run.idx || run.skipped[i]) ? e : Math.max(e, d);
+  });
+  return { planned, elapsed, remaining: Math.max(0, projected - elapsed), slack: planned - projected };
+}
+
+/* ---------- sound ---------- */
+// All sound, the custom file included, goes through Web Audio, which on iPhone follows the
+// silent switch. "Ring in silent mode" switches Safari's audio session to playback, which ignores it.
+let actx = null;
+const canIgnoreSilent = "audioSession" in navigator;
+function applyAudioSession() {
+  try { if (canIgnoreSilent) navigator.audioSession.type = settings.ignoreSilent ? "playback" : "auto"; } catch {}
+}
+function ac() {
+  if (!actx) {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    applyAudioSession();
+    actx = new C();
+  }
+  if (actx.state === "suspended") actx.resume();
+  return actx;
+}
+// Decoded once per file; callers share the same pending decode.
+let customBufP = null, customBufFor = null;
+function customBuffer() {
+  if (!customSound) return Promise.resolve(null);
+  if (customBufFor !== customSound.data) {
+    customBufFor = customSound.data;
+    customBufP = (async () => {
+      const bin = atob(customSound.data.slice(customSound.data.indexOf(",") + 1));
+      const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0)).buffer;
+      return await new Promise((ok, ng) => ac().decodeAudioData(bytes, ok, ng));
+    })().catch(() => null);
+  }
+  return customBufP;
+}
+// Browsers only allow sound after a tap. After a reload the timer resumes on its own,
+// so ask for one tap and unlock audio on the first touch or key press anywhere.
+let soundUnlocked = false;
+function unlockSound() {
+  if (soundUnlocked) return;
+  soundUnlocked = true; ac();
+  if (settings.sound === "custom") customBuffer();
+  render();
+}
+document.addEventListener("pointerdown", unlockSound, true);
+document.addEventListener("keydown", unlockSound, true);
+function bell(t0) {
+  const c = actx, vol = settings.volume;
+  [[1, 1, 2.4], [2.0, .45, 1.6], [2.76, .3, 1.1], [5.4, .12, .6]].forEach(([r, a, len]) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.value = 1046.5 * r;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.32 * a), t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+    o.connect(g).connect(c.destination); o.start(t0); o.stop(t0 + len + 0.05);
+  });
+}
+function ring(n) {
+  if (settings.sound === "off") return;
+  const c = ac(); if (!c) return;
+  if (settings.sound === "custom" && customSound) {
+    customBuffer().then(buf => {
+      if (!buf) { toast("自分の音を再生できませんでした。mp3 か wav のファイルを選び直してください"); return; }
+      const g = c.createGain(); g.gain.value = settings.volume; g.connect(c.destination);
+      let t = c.currentTime + 0.05;
+      for (let k = 0; k < n; k++) {
+        const s = c.createBufferSource(); s.buffer = buf; s.connect(g); s.start(t);
+        t += buf.duration + 0.15;
+      }
+    });
+    return;
+  }
+  for (let k = 0; k < n; k++) bell(c.currentTime + 0.05 + k * 0.42);
+}
+// A bell whose moment passed while the page was away (late) is marked as done but not rung.
+let missedBell = false;
+function fire(key, n, late) {
+  if (run.fired.has(key)) return;
+  run.fired.add(key); saveRun();
+  if (late) missedBell = true; else ring(n);
+}
+const LATE_MS = 3000;
+
+/* ---------- wake lock ---------- */
+let wake = null;
+async function holdWake(on) {
+  try {
+    if (on && !wake && "wakeLock" in navigator) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => wake = null); }
+    if (!on && wake) { await wake.release(); wake = null; }
+  } catch { wake = null; }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") { if (run.running) holdWake(true); tick(); }
+  else saveRun();
+});
+window.addEventListener("pagehide", saveRun);
+
+/* ---------- controls ---------- */
+function toggleRun() {
+  const p = cur(); if (!p.segments.length) return;
+  ac();
+  if (run.running) { commit(); run.running = false; holdWake(false); }
+  else { run.running = true; run.tickStart = now(); holdWake(true); }
+  saveRun(); render();
+}
+let resetArmed = 0;
+function doReset() {
+  if (run.running && Date.now() - resetArmed > 2500) { resetArmed = Date.now(); toast("もう一度押すとリセットします"); return; }
+  resetArmed = 0; resetRun(); holdWake(false); render(); renderSegs();
+}
+
+function tick() {
+  const p = cur();
+  // Loop so that, after a long time away in auto mode, every segment that ended meanwhile is passed at once.
+  for (let guard = p.segments.length + 1; run.running && p.segments.length && guard > 0; guard--) {
+    const seg = p.segments[run.idx], dur = seg.sec * 1000, el = segElapsed(run.idx), remain = dur - el;
+    const w = (p.warnSec || 0) * 1000;
+    if (w > 0 && dur > w && remain <= w && remain > 0) fire("w" + run.idx, 1, w - remain > LATE_MS);
+    if (remain > 0) break;
+    if (run.idx === p.segments.length - 1) { fire("end", 3, -remain > LATE_MS); break; }
+    fire("e" + run.idx, 2, -remain > LATE_MS);
+    if (p.mode !== "auto") break;
+    commit();
+    const extra = run.spent[run.idx] - dur;
+    run.spent[run.idx] = dur; run.idx++; run.visited.add(run.idx);
+    run.spent[run.idx] += extra; run.skipped[run.idx] = false;
+    saveRun(); renderSegHighlight();
+  }
+  if (missedBell) { missedBell = false; toast("離れている間に過ぎたベルは鳴らしていません"); }
+  render();
+}
+setInterval(tick, 100);
+
+/* ---------- stage render ---------- */
+const stage = $("#stage"), clock = $("#clock");
+let lastTimelineKey = "";
+function render() {
+  const p = cur(), segs = p.segments;
+  $("#stTitle").textContent = p.name || "無題のタイマー";
+  $("#stMode").textContent = p.mode === "auto" ? "自動で次へ" : "手動で次へ";
+  $("#btnStart").textContent = run.running ? "❚❚ 一時停止" : (stats().elapsed > 0 ? "▶ 再開" : "▶ 開始");
+  $("#btnPrev").disabled = run.idx <= 0; $("#btnNext").disabled = run.idx >= segs.length - 1;
+  $("#soundNote").hidden = !(run.running && !soundUnlocked && settings.sound !== "off");
+
+  if (!segs.length) {
+    $("#segName").textContent = "区間がありません"; clock.textContent = "0:00"; $("#subLine").textContent = "左の「区間を追加」から作ってください。";
+    $("#timeline").innerHTML = ""; lastTimelineKey = ""; stage.className = "panel stage";
+    publish({ title: p.name, segName: "区間がありません", pos: "", clock: "0:00", state: "", running: false, slack: "", slackSign: 0, next: "" });
+    return;
+  }
+  const seg = segs[run.idx], dur = seg.sec * 1000, el = segElapsed(run.idx), remain = dur - el;
+  const last = run.idx === segs.length - 1, w = (p.warnSec || 0) * 1000;
+  const over = remain < 0 || (remain === 0 && el > 0);
+  let state = "";
+  if (over) state = "s-over";
+  else if (w > 0 && dur > w && remain <= w) state = "s-warn";
+  stage.className = "panel stage " + state;
+
+  $("#segName").innerHTML = "";
+  const small = document.createElement("small"); small.textContent = `${run.idx + 1} / ${segs.length}`;
+  $("#segName").append(small, document.createTextNode(seg.name || "（名前なし）"));
+
+  if (settings.display === "remaining") {
+    clock.textContent = remain < 0 ? "+" + fmt(-remain) : fmt(remain, "ceil");
+    $("#clockMode").textContent = remain < 0 ? "超過しています" : "この区間の残り";
+  } else {
+    clock.textContent = fmt(el);
+    $("#clockMode").textContent = remain < 0 ? `経過（${fmt(-remain)} 超過）` : "この区間の経過";
+  }
+  $("#segBar").style.width = Math.min(100, dur ? el / dur * 100 : 100) + "%";
+
+  const next = segs[run.idx + 1];
+  $("#subLine").innerHTML = "";
+  const sub = $("#subLine");
+  const addB = (label, val) => { sub.append(document.createTextNode(label)); const b = document.createElement("b"); b.textContent = val; sub.append(b); };
+  addB("予定 ", fmt(dur));
+  sub.append(document.createTextNode("　・　"));
+  if (next) { addB("次: " + (next.name || "（名前なし）") + " ", fmt(next.sec * 1000)); }
+  else sub.append(document.createTextNode("最後の区間です"));
+
+  // timeline
+  const tl = $("#timeline");
+  const key = segs.map(s => s.id + s.sec + s.name).join("|");
+  if (key !== lastTimelineKey) {
+    lastTimelineKey = key; tl.innerHTML = "";
+    segs.forEach((s, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "tl";
+      b.style.setProperty("--w", Math.max(1, s.sec));
+      b.title = `${i + 1}. ${s.name}（${fmt(s.sec * 1000)}）`;
+      b.innerHTML = "<i></i><span></span>"; b.querySelector("span").textContent = s.name;
+      b.addEventListener("click", () => goTo(i));
+      tl.append(b);
+    });
+  }
+  [...tl.children].forEach((b, i) => {
+    const e = segElapsed(i), d = segs[i].sec * 1000;
+    b.style.setProperty("--p", Math.min(100, d ? e / d * 100 : 0) + "%");
+    b.classList.toggle("cur", i === run.idx);
+    b.classList.toggle("over", e > d);
+    b.classList.toggle("skipped", !!run.skipped[i]);
+  });
+
+  const st = stats();
+  $("#stElapsed").textContent = fmt(st.elapsed);
+  $("#stPlanned").textContent = "予定合計 " + fmt(st.planned);
+  $("#stRemain").textContent = fmt(st.remaining, "ceil");
+  const end = new Date(Date.now() + st.remaining);
+  $("#stEnd").textContent = (run.running || st.elapsed > 0) ? `このままだと ${clockOf(end)} 終了` : "開始すると終了時刻を表示";
+  const sv = $("#stSlack"); const slackS = Math.round(st.slack / 1000);
+  sv.classList.toggle("pos", slackS > 0); sv.classList.toggle("neg", slackS < 0);
+  if (slackS > 0) { $("#slackK").textContent = "余裕"; sv.textContent = "+" + fmt(st.slack); $("#slackD").textContent = "予定より早く進んでいます"; }
+  else if (slackS < 0) { $("#slackK").textContent = "押し"; sv.textContent = "-" + fmt(-st.slack); $("#slackD").textContent = "どこかの区間を短くするか飛ばしましょう"; }
+  else { $("#slackK").textContent = "余裕"; sv.textContent = "±0:00"; $("#slackD").textContent = "予定どおり"; }
+
+  publish({
+    title: p.name, segName: seg.name || "（名前なし）", pos: `${run.idx + 1}/${segs.length}`,
+    clock: clock.textContent, state: state.replace("s-", ""), running: run.running,
+    slack: `${$("#slackK").textContent} ${sv.textContent}`, slackSign: Math.sign(slackS),
+    next: next ? `次: ${next.name || "（名前なし）"}` : "最後の区間",
+  });
+}
+
+/* ---------- desktop bridge (mini window) ---------- */
+let lastSnap = "";
+function publish(snap) {
+  if (!T) return;
+  const s = JSON.stringify(snap);
+  if (s !== lastSnap) { lastSnap = s; T.event.emit("pd-state", snap); }
+}
+async function winByLabel(label) { return await T.webviewWindow.WebviewWindow.getByLabel(label); }
+async function toggleMini() {
+  const w = await winByLabel("mini"); if (!w) return;
+  if (await w.isVisible()) await w.hide();
+  else { lastSnap = ""; render(); await w.show(); }
+}
+async function showMain() {
+  const w = await winByLabel("main"); if (!w) return;
+  await w.unminimize(); await w.show(); await w.setFocus();
+}
+function onCommand(cmd) {
+  if (cmd === "toggle") toggleRun();
+  else if (cmd === "next") { goTo(run.idx + 1); renderSegHighlight(); }
+  else if (cmd === "prev") { goTo(run.idx - 1); renderSegHighlight(); }
+  else if (cmd === "mini") toggleMini();
+  else if (cmd === "main") showMain();
+  else if (cmd === "sync") { lastSnap = ""; render(); }
+}
+if (T) {
+  $("#miniToggle").hidden = false;
+  $("#miniToggle").addEventListener("click", toggleMini);
+  T.event.listen("pd-cmd", e => onCommand(e.payload));
+}
+
+/* ---------- editor render ---------- */
+function renderProgSel() {
+  const sel = $("#progSel"); sel.innerHTML = "";
+  programs.forEach(p => { const o = document.createElement("option"); o.value = p.id; o.textContent = p.name || "無題のタイマー"; sel.append(o); });
+  sel.value = cur().id;
+  const p = cur();
+  $("#progName").value = p.name;
+  $("#modeAuto").checked = p.mode === "auto"; $("#modeManual").checked = p.mode !== "auto";
+  $("#modeHint").textContent = p.mode === "auto"
+    ? "区間の時間が来たら自動で次の区間に進みます。"
+    : "時間が来ても止まらず、超過時間を数えます。「次へ」で進みます。";
+  $("#warnSec").value = String(p.warnSec || 0);
+  $("#progDel").disabled = programs.length <= 1;
+}
+function renderTotal() { $("#totalPlan").textContent = fmt(cur().segments.reduce((a, s) => a + s.sec * 1000, 0)); }
+function renderSegHighlight() { [...$("#segs").children].forEach((li, i) => li.classList.toggle("is-current", i === run.idx)); }
+function renderSegs() {
+  const ol = $("#segs"), p = cur(); ol.innerHTML = "";
+  p.segments.forEach((s, i) => {
+    const li = document.createElement("li"); li.className = "seg-row";
+    li.innerHTML = `<span class="num">${i + 1}</span>
+      <input type="text" id="sn-${s.id}" aria-label="区間${i + 1}の名前" placeholder="区間名">
+      <input type="number" id="sm-${s.id}" min="0" max="999" aria-label="区間${i + 1}の分">
+      <span class="colon">:</span>
+      <input type="number" id="ss-${s.id}" min="0" max="59" aria-label="区間${i + 1}の秒">
+      <span class="tools">
+        <button class="btn ghost" type="button" data-a="up" aria-label="上へ" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button class="btn ghost" type="button" data-a="down" aria-label="下へ" ${i === p.segments.length - 1 ? "disabled" : ""}>↓</button>
+        <button class="btn ghost danger" type="button" data-a="del" aria-label="削除">✕</button>
+      </span>`;
+    const [nm, mm, ss] = li.querySelectorAll("input");
+    nm.value = s.name; mm.value = Math.floor(s.sec / 60); ss.value = s.sec % 60;
+    nm.addEventListener("input", () => { s.name = nm.value; save(); render(); });
+    const upd = () => { const m = Math.max(0, parseInt(mm.value) || 0), sc = Math.max(0, Math.min(59, parseInt(ss.value) || 0)); s.sec = m * 60 + sc; save(); renderTotal(); render(); };
+    mm.addEventListener("input", upd); ss.addEventListener("input", upd);
+    ss.addEventListener("change", () => { ss.value = s.sec % 60; });
+    li.querySelector(".tools").addEventListener("click", e => {
+      const a = e.target.closest("button")?.dataset.a; if (!a) return;
+      const arr = p.segments;
+      const moveRun = (from, to) => { // keep the run's per-segment data attached to its segment
+        [run.spent[from], run.spent[to]] = [run.spent[to], run.spent[from]];
+        [run.skipped[from], run.skipped[to]] = [run.skipped[to], run.skipped[from]];
+        if (run.idx === from) run.idx = to; else if (run.idx === to) run.idx = from;
+      };
+      if (a === "up" && i > 0) { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; moveRun(i, i - 1); }
+      if (a === "down" && i < arr.length - 1) { [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; moveRun(i, i + 1); }
+      if (a === "del") {
+        commit(); arr.splice(i, 1); run.spent.splice(i, 1); run.skipped.splice(i, 1);
+        if (run.idx > i) run.idx--;
+        if (!arr.length) run.running = false;
+      }
+      syncRunShape(); save(); renderSegs(); render();
+    });
+    ol.append(li);
+  });
+  renderTotal(); renderSegHighlight();
+}
+function selectProgram(id) {
+  if (run && run.running) { commit(); run.running = false; holdWake(false); }
+  settings.currentId = id; save(); resetRun(); lastTimelineKey = ""; renderProgSel(); renderSegs(); render();
+}
+
+/* ---------- editor events ---------- */
+$("#progSel").addEventListener("change", e => selectProgram(e.target.value));
+$("#progName").addEventListener("input", e => { cur().name = e.target.value; save(); const o = $("#progSel").selectedOptions[0]; if (o) o.textContent = e.target.value || "無題のタイマー"; render(); });
+$("#progNew").addEventListener("click", () => {
+  const p = { id: uid(), name: "新しいタイマー", mode: "manual", warnSec: 60, segments: [{ id: uid(), name: "区間 1", sec: 300 }] };
+  programs.push(p); selectProgram(p.id); $("#progName").select();
+});
+$("#progDup").addEventListener("click", () => {
+  const s = cur(); const p = JSON.parse(JSON.stringify(s)); p.id = uid(); p.name = s.name + " のコピー"; p.segments.forEach(g => g.id = uid());
+  programs.push(p); selectProgram(p.id);
+});
+$("#progDel").addEventListener("click", () => { if (programs.length > 1) $("#delConfirm").hidden = false; });
+$("#delNo").addEventListener("click", () => $("#delConfirm").hidden = true);
+$("#delYes").addEventListener("click", () => {
+  $("#delConfirm").hidden = true;
+  programs = programs.filter(p => p.id !== settings.currentId); selectProgram(programs[0].id); toast("削除しました");
+});
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener("change", () => { cur().mode = r.value; save(); renderProgSel(); render(); }));
+$("#warnSec").addEventListener("change", e => { cur().warnSec = +e.target.value; save(); render(); });
+$("#segAdd").addEventListener("click", () => {
+  const p = cur(); const s = { id: uid(), name: `区間 ${p.segments.length + 1}`, sec: 180 };
+  p.segments.push(s); syncRunShape(); save(); renderSegs(); render();
+  document.getElementById("sn-" + s.id)?.select();
+});
+
+function renderSound() {
+  $("#sndChime").checked = settings.sound === "chime"; $("#sndCustom").checked = settings.sound === "custom"; $("#sndOff").checked = settings.sound === "off";
+  $("#customRow").hidden = settings.sound !== "custom";
+  $("#customName").hidden = settings.sound !== "custom";
+  $("#customName").textContent = customSound ? `使用中: ${customSound.name}${customSound.temp ? "（このタブを閉じるまで有効）" : ""}` : "音声ファイル（mp3・wav など）を選んでください。";
+  $("#volume").value = settings.volume;
+  $("#silentRow").hidden = !canIgnoreSilent;
+  $("#ignoreSilent").checked = !!settings.ignoreSilent;
+}
+$("#ignoreSilent").addEventListener("change", e => { settings.ignoreSilent = e.target.checked; save(); applyAudioSession(); });
+document.querySelectorAll('input[name=sound]').forEach(r => r.addEventListener("change", () => { settings.sound = r.value; save(); renderSound(); }));
+$("#volume").addEventListener("input", e => { settings.volume = +e.target.value; save(); });
+$("#soundTest").addEventListener("click", () => { ac(); ring(2); });
+$("#soundFile").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    customSound = { name: f.name, data: r.result };
+    if (!store.set("pd.customSound", customSound)) customSound.temp = true;
+    renderSound(); toast("音を設定しました");
+  };
+  r.readAsDataURL(f);
+});
+
+/* ---------- import / export ---------- */
+async function copyText(t) {
+  const ta = $("#ioText"); ta.value = t;
+  try { await navigator.clipboard.writeText(t); toast("コピーしました"); }
+  catch { ta.focus(); ta.select(); toast("テキストを選択しました。Ctrl+C でコピーしてください"); }
+}
+const pack = list => JSON.stringify({ app: "pacedeck", v: 1, timers: list.map(p => ({ name: p.name, mode: p.mode, warnSec: p.warnSec, segments: p.segments.map(s => [s.name, s.sec]) })) });
+$("#ioExport").addEventListener("click", () => copyText(pack([cur()])));
+$("#ioExportAll").addEventListener("click", () => copyText(pack(programs)));
+$("#ioImport").addEventListener("click", () => {
+  try {
+    const d = JSON.parse($("#ioText").value);
+    if (!d || !Array.isArray(d.timers) || !d.timers.length) throw 0;
+    const added = d.timers.map(t => ({ id: uid(), name: String(t.name || "読み込んだタイマー"), mode: t.mode === "auto" ? "auto" : "manual",
+      warnSec: +t.warnSec || 0, segments: (t.segments || []).map(([n, s]) => ({ id: uid(), name: String(n ?? ""), sec: Math.max(0, Math.round(+s || 0)) })) }));
+    programs.push(...added); selectProgram(added[0].id); toast(`${added.length}件のタイマーを読み込みました`);
+  } catch { toast("読み込めませんでした。書き出したテキストをそのまま貼り付けてください"); }
+});
+
+/* ---------- stage events ---------- */
+$("#btnStart").addEventListener("click", toggleRun);
+$("#btnPrev").addEventListener("click", () => { goTo(run.idx - 1); renderSegHighlight(); });
+$("#btnNext").addEventListener("click", () => { goTo(run.idx + 1); renderSegHighlight(); });
+$("#btnReset").addEventListener("click", doReset);
+const toggleDisp = () => { settings.display = settings.display === "remaining" ? "elapsed" : "remaining"; save(); render(); };
+const togglePresent = () => { settings.present = !settings.present; save(); applyPresent(); };
+function applyPresent() { $("#app").classList.toggle("present", settings.present); $("#presentToggle").textContent = settings.present ? "編集に戻る" : "発表モード"; }
+async function toggleFs() {
+  try { if (document.fullscreenElement) await document.exitFullscreen(); else await stage.requestFullscreen(); }
+  catch { toast("この画面では全画面にできません。発表モードを使ってください"); }
+}
+$("#dispToggle").addEventListener("click", toggleDisp);
+$("#presentToggle").addEventListener("click", togglePresent);
+$("#fsToggle").addEventListener("click", toggleFs);
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); toggleRun(); }
+  else if (k === "arrowright") { goTo(run.idx + 1); renderSegHighlight(); }
+  else if (k === "arrowleft") { goTo(run.idx - 1); renderSegHighlight(); }
+  else if (k === "t") toggleDisp();
+  else if (k === "p") togglePresent();
+  else if (k === "f") toggleFs();
+  else if (k === "r") doReset();
+});
+
+/* ---------- theme ---------- */
+function applyTheme() {
+  if (settings.theme === "system") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", settings.theme);
+  $("#theme").value = settings.theme;
+}
+$("#theme").addEventListener("change", e => { settings.theme = e.target.value; save(); applyTheme(); });
+
+let toastT;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
+
+if (!restoreRun()) resetRun();
+applyTheme(); applyPresent(); renderProgSel(); renderSegs(); renderSound(); render();
+if (run.running) holdWake(true);
+
+// Home-screen (PWA) build only: it is the one that links a manifest. Works offline after the first visit.
+if ("serviceWorker" in navigator && document.querySelector('link[rel="manifest"]')) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+})();
+</script>
+
+<style>
+body { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+</style>

@@ -1,0 +1,10 @@
+# dependencies and build output
+node_modules/
+pacedeck-desktop/src-tauri/target/
+pacedeck-desktop/src-tauri/gen/
+
+# installers are attached to GitHub Releases, not committed
+*.exe
+
+# local editor / Claude settings
+.claude/
