@@ -1,5 +1,5 @@
 // Offline support for the home-screen app.
-// build.mjs replaces __VERSION__ with a hash of the app, so every change ships as a new cache.
+// build.mjs puts a hash of the app in the cache name, so every change ships as a new cache.
 const CACHE = "pacedeck-__VERSION__";
 const SHELL = [
   "./",
@@ -12,7 +12,7 @@ const SHELL = [
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {

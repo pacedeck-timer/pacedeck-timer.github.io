@@ -28,7 +28,7 @@ body { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
 
 mkdirSync("docs/icons", { recursive: true });
 writeFileSync("docs/index.html", `<!doctype html>\n<html lang="ja">\n<head>\n${pwaHead}${src}${pwaTail}`);
-writeFileSync("docs/sw.js", readFileSync("web-src/sw.js", "utf8").replace("__VERSION__", hash));
+writeFileSync("docs/sw.js", readFileSync("web-src/sw.js", "utf8").replaceAll("__VERSION__", hash));
 copyFileSync("web-src/manifest.webmanifest", "docs/manifest.webmanifest");
 for (const f of ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"]) {
   copyFileSync(`web-src/icons/${f}`, `docs/icons/${f}`);
